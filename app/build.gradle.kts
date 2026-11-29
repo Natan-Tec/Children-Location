@@ -5,6 +5,10 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+// Número do build vem do GitHub Actions (-PbuildNumber=...): é o mesmo número da tag do release,
+// e é com ele que o app descobre se existe versão mais nova.
+val buildNumber = (findProperty("buildNumber") as String?)?.toIntOrNull() ?: 1
+
 android {
     namespace = "com.natantec.childrenlocation"
     compileSdk = 35
@@ -13,8 +17,8 @@ android {
         applicationId = "com.natantec.childrenlocation"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = buildNumber
+        versionName = "0.2.$buildNumber"
     }
 
     // Chave de debug FIXA (versionada de propósito): todo build sai com a mesma assinatura,

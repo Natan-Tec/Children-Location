@@ -211,6 +211,7 @@ object Repo {
         name = getString("name") ?: "",
         emoji = getString("emoji") ?: "🙂",
         deviceUid = getString("deviceUid"),
+        guardians = (get("guardians") as? List<*>)?.map { it.toString() } ?: emptyList(),
     )
 
     fun observeChildren(f: Family): Flow<List<Child>> = callbackFlow {
@@ -230,10 +231,28 @@ object Repo {
                 "familyName" to f.name,
                 "deviceUid" to null,
                 "pairedAt" to null,
+                "guardians" to guardianNames(f),
                 "createdAt" to FieldValue.serverTimestamp(),
             )
         ).await()
-        return Child(ref.id, f.id, name.trim(), emoji, null)
+        return Child(ref.id, f.id, name.trim(), emoji, null, guardianNames(f))
+    }
+
+    /** Só o nome de cada responsável (nunca o e-mail): é o que a criança vê. */
+    fun guardianNames(f: Family): List<String> =
+        f.members.map { m ->
+            (f.memberNames[m] ?: "").substringBeforeLast(" (").trim().ifBlank { "Responsável" }
+        }
+
+    /** Mantém, no perfil de cada criança, a lista atual de responsáveis. Só escreve se mudou. */
+    suspend fun syncGuardians(f: Family, children: List<Child>) {
+        val names = guardianNames(f)
+        for (c in children) {
+            if (c.guardians != names) {
+                db.collection("families").document(f.id).collection("children").document(c.id)
+                    .update("guardians", names).await()
+            }
+        }
     }
 
     suspend fun deleteChild(c: Child) {
@@ -294,19 +313,24 @@ object Repo {
     }
 
     /**
-     * true = continua pareado; false = os pais soltaram o aparelho (ou apagaram o perfil).
-     * Quando o vínculo é desfeito, a regra de leitura passa a negar e o Firestore devolve
-     * PERMISSION_DENIED: é assim que o aparelho percebe.
+     * paired = false quando os pais soltaram o aparelho (ou apagaram o perfil): a regra de leitura
+     * passa a negar e o Firestore devolve PERMISSION_DENIED. Também traz os nomes dos responsáveis.
      */
-    fun observePaired(p: Pairing): Flow<Boolean> = callbackFlow {
+    fun observePairState(p: Pairing): Flow<PairState> = callbackFlow {
         val me = uid
         val ref = db.collection("families").document(p.familyId).collection("children").document(p.childId)
         val reg = ref.addSnapshotListener { s, e ->
             if (e != null) {
-                if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) trySend(false)
+                if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    trySend(PairState(false, emptyList()))
+                }
                 return@addSnapshotListener
             }
-            if (s != null) trySend(s.exists() && s.getString("deviceUid") == me)
+            if (s != null) {
+                val ok = s.exists() && s.getString("deviceUid") == me
+                val g = (s.get("guardians") as? List<*>)?.map { it.toString() } ?: emptyList()
+                trySend(PairState(ok, g))
+            }
         }
         awaitClose { reg.remove() }
     }

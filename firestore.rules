@@ -88,7 +88,7 @@ service cloud.firestore {
         allow read: if isMember(fid) || isChildDevice(fid, cid);
 
         allow create: if isMember(fid)
-                      && request.resource.data.keys().hasOnly(['name', 'emoji', 'familyName', 'deviceUid', 'pairedAt', 'createdAt'])
+                      && request.resource.data.keys().hasOnly(['name', 'emoji', 'familyName', 'deviceUid', 'pairedAt', 'guardians', 'createdAt'])
                       && request.resource.data.deviceUid == null;
 
         allow update: if isMember(fid)

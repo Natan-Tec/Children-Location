@@ -25,6 +25,7 @@ data class Child(
     val name: String,
     val emoji: String,
     val deviceUid: String?,
+    val guardians: List<String> = emptyList(),
 ) {
     val paired: Boolean get() = !deviceUid.isNullOrEmpty()
 }
@@ -44,6 +45,9 @@ data class ChildLoc(
     val battery: Int,
     val updatedMs: Long,
 )
+
+/** Estado do aparelho da criança: ainda pareado? e quem são os responsáveis (só nomes). */
+data class PairState(val paired: Boolean, val guardians: List<String>)
 
 /** Dados guardados no aparelho da criança depois de escanear o QR. */
 data class Pairing(

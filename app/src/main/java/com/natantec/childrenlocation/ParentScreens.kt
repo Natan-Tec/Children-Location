@@ -147,6 +147,13 @@ private enum class Tab { CHILDREN, ADULTS }
 private fun FamilyHome(family: Family, onLogout: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.CHILDREN) }
     var mapFor by remember { mutableStateOf<Child?>(null) }
+    val children by remember(family.id) { Repo.observeChildren(family) }
+        .collectAsState(initial = emptyList<Child>())
+
+    // Mantém, no perfil de cada criança, a lista de nomes dos responsáveis (é o que o filho vê).
+    LaunchedEffect(family.members, family.memberNames, children) {
+        runCatching { Repo.syncGuardians(family, children) }
+    }
 
     val open = mapFor
     if (open != null) {
@@ -156,6 +163,7 @@ private fun FamilyHome(family: Family, onLogout: () -> Unit) {
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Família ${family.name}", style = MaterialTheme.typography.headlineSmall)
+        UpdateBanner()
 
         Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (tab == Tab.CHILDREN) Button({ }) { Text("Crianças") }
@@ -166,11 +174,15 @@ private fun FamilyHome(family: Family, onLogout: () -> Unit) {
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             when (tab) {
-                Tab.CHILDREN -> ChildrenTab(family, onOpenMap = { mapFor = it })
+                Tab.CHILDREN -> ChildrenTab(family, children, onOpenMap = { mapFor = it })
                 Tab.ADULTS -> AdultsTab(family)
             }
         }
 
+        Text(
+            "Versão ${Updater.versionName(LocalContext.current)}",
+            style = MaterialTheme.typography.bodySmall,
+        )
         TextButton(onLogout) { Text("Sair da conta") }
     }
 }
@@ -180,10 +192,8 @@ private fun FamilyHome(family: Family, onLogout: () -> Unit) {
 private val EMOJIS = listOf("👦", "👧", "🧒", "👶", "🐻", "🦊", "⚽", "🌟")
 
 @Composable
-private fun ChildrenTab(family: Family, onOpenMap: (Child) -> Unit) {
+private fun ChildrenTab(family: Family, children: List<Child>, onOpenMap: (Child) -> Unit) {
     val scope = rememberCoroutineScope()
-    val children by remember(family.id) { Repo.observeChildren(family) }
-        .collectAsState(initial = emptyList<Child>())
     var showAdd by remember { mutableStateOf(false) }
     var qrFor by remember { mutableStateOf<Child?>(null) }
     var removeFor by remember { mutableStateOf<Child?>(null) }

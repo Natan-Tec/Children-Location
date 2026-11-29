@@ -44,10 +44,11 @@ fun ChildRoot(onUnpaired: () -> Unit) {
 @Composable
 private fun ChildGuard(p: Pairing, onUnpaired: () -> Unit) {
     val ctx = LocalContext.current
-    val stillPaired by remember { Repo.observePaired(p) }.collectAsState(initial = true)
+    val state by remember { Repo.observePairState(p) }
+        .collectAsState(initial = PairState(true, emptyList()))
 
-    LaunchedEffect(stillPaired) {
-        if (!stillPaired) {
+    LaunchedEffect(state.paired) {
+        if (!state.paired) {
             // Os pais desvincularam este aparelho: limpa tudo e volta para a tela inicial.
             LocationService.stop(ctx)
             Prefs.clearPairing(ctx)
@@ -55,11 +56,11 @@ private fun ChildGuard(p: Pairing, onUnpaired: () -> Unit) {
             onUnpaired()
         }
     }
-    if (stillPaired) ChildHome(p)
+    if (state.paired) ChildHome(p, state.guardians)
 }
 
 @Composable
-private fun ChildHome(p: Pairing) {
+private fun ChildHome(p: Pairing, guardians: List<String>) {
     val ctx = LocalContext.current
     val fine = Manifest.permission.ACCESS_FINE_LOCATION
     val background = Manifest.permission.ACCESS_BACKGROUND_LOCATION
@@ -99,6 +100,7 @@ private fun ChildHome(p: Pairing) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Olá, ${p.childName}! 👋", style = MaterialTheme.typography.headlineSmall)
         Text("Família ${p.familyName}", Modifier.padding(bottom = 8.dp))
+        UpdateBanner()
 
         if (!hasPerm) {
             Text(
@@ -112,10 +114,22 @@ private fun ChildHome(p: Pairing) {
             Text("✅ Compartilhando sua localização com seus responsáveis.")
         }
 
+        Text(
+            "Quem acompanha você",
+            Modifier.padding(top = 12.dp),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (guardians.isEmpty()) {
+            Text("Seus responsáveis", style = MaterialTheme.typography.bodyMedium)
+        } else {
+            guardians.forEach { name -> Text("👤 $name", style = MaterialTheme.typography.bodyMedium) }
+        }
+
         OsmMap(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), loc?.lat, loc?.lng, "Você")
 
         Text(
-            "Só seus responsáveis podem mudar as configurações deste app.",
+            "Só seus responsáveis podem mudar as configurações deste app. " +
+                "Versão ${Updater.versionName(ctx)}",
             style = MaterialTheme.typography.bodySmall,
         )
     }
